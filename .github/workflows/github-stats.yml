@@ -16,8 +16,8 @@ jobs:
   generate:
     runs-on: ubuntu-latest
     env:
-      STATS_VERSION: "2.0.1"
-      STATS_SHA256: "5e15e02803559cec5b5bdae4f202939846789c4cd3a34cfd24ee9ff13d6902c5"
+      # Pin past 2.0.1 to include upstream #153 fixes (b974865, 7889e9e, ef574fa).
+      STATS_REF: "ef574fae2ce8311f3e1ebb43e07c0c0fae0a41b6"
     steps:
       - name: Check ACCESS_TOKEN secret
         env:
@@ -33,13 +33,17 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Download jstrieb/github-stats
+      - name: Setup Zig
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
+        with:
+          version: 0.16.0
+
+      - name: Build jstrieb/github-stats
         run: |
-          curl -fsSL \
-            -o "$RUNNER_TEMP/github-stats" \
-            "https://github.com/jstrieb/github-stats/releases/download/${STATS_VERSION}/github-stats_x86_64-linux"
-          echo "${STATS_SHA256}  $RUNNER_TEMP/github-stats" | sha256sum -c -
-          chmod +x "$RUNNER_TEMP/github-stats"
+          src="$RUNNER_TEMP/github-stats-src"
+          git clone --no-checkout https://github.com/jstrieb/github-stats.git "$src"
+          git -C "$src" checkout --detach "$STATS_REF"
+          (cd "$src" && zig build)
 
       - name: Generate SVGs
         working-directory: ${{ runner.temp }}
@@ -49,11 +53,12 @@ jobs:
           EXCLUDE_LANGS: ${{ secrets.EXCLUDE_LANGS }}
           # Set to "false" if you want private repositories included in stats.
           EXCLUDE_PRIVATE: "true"
+          # Keep SILENT=true so repository names from private scopes aren't printed to public Action logs.
           SILENT: "true"
           MAX_RETRIES: "5"
         run: |
           mkdir -p "$RUNNER_TEMP/out"
-          "$RUNNER_TEMP/github-stats" \
+          "$RUNNER_TEMP/github-stats-src/zig-out/bin/github-stats" \
             --overview-output-file "$RUNNER_TEMP/out/overview.svg" \
             --languages-output-file "$RUNNER_TEMP/out/languages.svg"
 
