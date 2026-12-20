@@ -58,9 +58,28 @@ jobs:
           MAX_RETRIES: "5"
         run: |
           mkdir -p "$RUNNER_TEMP/out"
-          "$RUNNER_TEMP/github-stats-src/zig-out/bin/github-stats" \
+          bin="$RUNNER_TEMP/github-stats-src/zig-out/bin/github-stats"
+          "$bin" \
+            --json-output-file "$RUNNER_TEMP/stats.json" \
+            --overview-output-file "$RUNNER_TEMP/out/overview-raw.svg" \
+            --languages-output-file "$RUNNER_TEMP/out/languages-raw.svg"
+
+          # Keep only repositories owned by the user (excluding the profile repo itself).
+          jq '
+            .user as $u
+            | .repositories |= map(
+                select(
+                  (.name | ascii_downcase | startswith(($u | ascii_downcase) + "/"))
+                  and ((.name | ascii_downcase) != (($u + "/" + $u) | ascii_downcase))
+                )
+              )
+          ' "$RUNNER_TEMP/stats.json" > "$RUNNER_TEMP/stats-own.json"
+
+          "$bin" \
+            --json-input-file "$RUNNER_TEMP/stats-own.json" \
             --overview-output-file "$RUNNER_TEMP/out/overview.svg" \
             --languages-output-file "$RUNNER_TEMP/out/languages.svg"
+          rm -f "$RUNNER_TEMP/stats.json" "$RUNNER_TEMP/stats-own.json"
 
       - name: Publish to generated branch
         run: |
