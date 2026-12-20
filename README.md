@@ -10,8 +10,10 @@
 **Languages and Tools**
 
 <p>
-  <img src="https://skillicons.dev/icons?i=dart,flutter,rust,androidstudio,kotlin,go,ts,py&theme=dark#gh-dark-mode-only" alt="Languages and Tools" />
-  <img src="https://skillicons.dev/icons?i=dart,flutter,rust,androidstudio,kotlin,go,ts,py&theme=light#gh-light-mode-only" alt="Languages and Tools" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://skillicons.dev/icons?i=dart%2Cflutter%2Crust%2Candroidstudio%2Ckotlin%2Cgo%2Cts%2Cpy&theme=dark" />
+    <img src="https://skillicons.dev/icons?i=dart%2Cflutter%2Crust%2Candroidstudio%2Ckotlin%2Cgo%2Cts%2Cpy&theme=light" alt="Languages and Tools" />
+  </picture>
 </p>
 
 ---
