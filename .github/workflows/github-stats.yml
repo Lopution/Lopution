@@ -1,0 +1,84 @@
+name: Generate Stats Images
+
+on:
+  schedule:
+    - cron: "5 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: github-stats
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    env:
+      STATS_VERSION: "2.0.1"
+      STATS_SHA256: "5e15e02803559cec5b5bdae4f202939846789c4cd3a34cfd24ee9ff13d6902c5"
+    steps:
+      - name: Check ACCESS_TOKEN secret
+        env:
+          ACCESS_TOKEN: ${{ secrets.ACCESS_TOKEN }}
+        run: |
+          if [ -z "$ACCESS_TOKEN" ]; then
+            echo "::error::Missing repository secret ACCESS_TOKEN (classic PAT with read:user, user:email, repo)."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download jstrieb/github-stats
+        run: |
+          curl -fsSL \
+            -o "$RUNNER_TEMP/github-stats" \
+            "https://github.com/jstrieb/github-stats/releases/download/${STATS_VERSION}/github-stats_x86_64-linux"
+          echo "${STATS_SHA256}  $RUNNER_TEMP/github-stats" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/github-stats"
+
+      - name: Generate SVGs
+        working-directory: ${{ runner.temp }}
+        env:
+          ACCESS_TOKEN: ${{ secrets.ACCESS_TOKEN }}
+          EXCLUDE_REPOS: ${{ secrets.EXCLUDE_REPOS }}
+          EXCLUDE_LANGS: ${{ secrets.EXCLUDE_LANGS }}
+          # Set to "false" if you want private repositories included in stats.
+          EXCLUDE_PRIVATE: "true"
+          SILENT: "true"
+          MAX_RETRIES: "5"
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          "$RUNNER_TEMP/github-stats" \
+            --overview-output-file "$RUNNER_TEMP/out/overview.svg" \
+            --languages-output-file "$RUNNER_TEMP/out/languages.svg"
+
+      - name: Publish to generated branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          work="$RUNNER_TEMP/generated-worktree"
+          if git ls-remote --exit-code --heads origin generated >/dev/null 2>&1; then
+            git fetch origin generated:refs/remotes/origin/generated
+            git worktree add -B generated "$work" origin/generated
+          else
+            git worktree add --detach "$work"
+            git -C "$work" checkout --orphan generated
+            git -C "$work" rm -rf --ignore-unmatch .
+          fi
+
+          cp "$RUNNER_TEMP/out/overview.svg" "$work/overview.svg"
+          cp "$RUNNER_TEMP/out/languages.svg" "$work/languages.svg"
+
+          git -C "$work" add overview.svg languages.svg
+          if ! git -C "$work" diff --cached --quiet; then
+            git -C "$work" commit -m "Update generated stats"
+            git -C "$work" push origin generated
+          else
+            echo "No changes to generated SVGs."
+          fi
